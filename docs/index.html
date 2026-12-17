@@ -1,0 +1,600 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>BassForge CAD — Vented Speaker Enclosure Studio</title>
+  <style>
+    :root {
+      --bg: #0b0f14;
+      --slate: #111822;
+      --panel: #161f2c;
+      --outline: #263447;
+      --cyan: #22d3ee;
+      --amber: #f59e0b;
+      --emerald: #10b981;
+      --rose: #f43f5e;
+      --text: #e2e8f0;
+      --muted: #94a3b8;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.4;
+    }
+    header {
+      background: var(--slate);
+      border-bottom: 1px solid var(--outline);
+      padding: 12px 20px;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+    }
+    .brand { display: flex; align-items: center; gap: 10px; }
+    .brand-badge {
+      width: 34px; height: 34px; border-radius: 8px;
+      background: linear-gradient(135deg, #0ea5e9, #22d3ee);
+      color: #061019; font-weight: 800; display: grid; place-items: center;
+      font-family: monospace;
+    }
+    .actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+    button, select, input {
+      font: inherit; color: var(--text); background: var(--panel);
+      border: 1px solid var(--outline); border-radius: 8px; padding: 7px 11px;
+    }
+    button { cursor: pointer; font-weight: 600; transition: border-color .15s, background .15s; }
+    button:hover { border-color: var(--cyan); }
+    button.primary { background: var(--cyan); color: #061019; border-color: var(--cyan); }
+    button.amber { background: var(--amber); color: #061019; border-color: var(--amber); }
+    a.btn-link {
+      text-decoration: none; font-weight: 600; font-size: 0.9rem;
+      padding: 7px 12px; border-radius: 8px; border: 1px solid var(--amber);
+      color: var(--amber); display: inline-flex; align-items: center; gap: 6px;
+    }
+    a.btn-link:hover { background: rgba(245, 158, 11, 0.14); }
+    main {
+      max-width: 1400px; margin: 0 auto; padding: 16px;
+      display: grid; grid-template-columns: 360px 1fr; gap: 16px;
+    }
+    @media (max-width: 980px) { main { grid-template-columns: 1fr; } }
+    .card {
+      background: var(--panel); border: 1px solid var(--outline);
+      border-radius: 12px; padding: 14px; margin-bottom: 14px;
+    }
+    .card h2 {
+      margin: 0 0 10px 0; font-size: 0.95rem; letter-spacing: 0.03em;
+      text-transform: uppercase; color: var(--cyan);
+    }
+    .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+    .grid3 { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 8px; }
+    label { display: flex; flex-direction: column; gap: 4px; font-size: 0.78rem; color: var(--muted); }
+    input[type="number"], input[type="text"], select { width: 100%; }
+    .metrics {
+      display: grid; grid-template-columns: repeat(auto-fit, minmax(145px, 1fr)); gap: 10px;
+      margin-bottom: 14px;
+    }
+    .tile {
+      background: var(--slate); border: 1px solid var(--outline);
+      border-radius: 10px; padding: 10px 12px;
+    }
+    .tile .k { font-size: 0.74rem; color: var(--muted); }
+    .tile .v { font-size: 1.2rem; font-weight: 700; font-family: ui-monospace, monospace; color: var(--cyan); }
+    .tile .s { font-size: 0.72rem; color: var(--muted); }
+    .canvas-wrap {
+      position: relative; background: #070b10; border: 1px solid var(--outline);
+      border-radius: 12px; overflow: hidden; margin-bottom: 14px;
+    }
+    canvas { display: block; width: 100%; }
+    .viewport-bar {
+      position: absolute; top: 10px; left: 10px; right: 10px;
+      display: flex; justify-content: space-between; align-items: center; pointer-events: none;
+    }
+    .viewport-bar > * { pointer-events: auto; }
+    .chip-row { display: flex; gap: 6px; flex-wrap: wrap; }
+    .chip { font-size: 0.75rem; padding: 4px 9px; border-radius: 999px; }
+    .chip.active { background: rgba(34, 211, 238, 0.2); border-color: var(--cyan); color: var(--cyan); }
+    table { width: 100%; border-collapse: collapse; font-size: 0.85rem; }
+    th, td { text-align: left; padding: 8px 6px; border-bottom: 1px solid var(--outline); }
+    th { color: var(--muted); font-weight: 600; font-size: 0.76rem; text-transform: uppercase; }
+    .mono { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }
+    .warn { color: var(--amber); font-size: 0.82rem; margin-top: 6px; }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="brand">
+      <div class="brand-badge">BF</div>
+      <div>
+        <div style="font-weight:700; font-size:1.05rem;">BassForge CAD — PC Web Edition</div>
+        <div style="font-size:0.78rem; color:var(--muted);">Interactive 3D Vented Enclosure &amp; Thiele-Small Simulator</div>
+      </div>
+    </div>
+    <div class="actions">
+      <button id="unitToggle" class="primary">Units: Metric (mm · L)</button>
+      <a class="btn-link" href="https://github.com/rudysoobran/BassForge/releases/latest" target="_blank" rel="noopener">Android APK Release</a>
+    </div>
+  </header>
+
+  <main>
+    <section>
+      <div class="card">
+        <h2>Speaker Driver (T/S Library)</h2>
+        <label style="margin-bottom:8px;">
+          Search &amp; Select Preset
+          <input id="presetSearch" type="text" placeholder="Filter by brand or model (e.g. RSS315, Lab 12)" />
+        </label>
+        <select id="presetSelect" style="margin-bottom:10px;"></select>
+        <div class="grid2">
+          <label>Fs (Hz)<input id="tsFs" type="number" step="0.1" /></label>
+          <label>Qts<input id="tsQts" type="number" step="0.01" /></label>
+          <label>Qes<input id="tsQes" type="number" step="0.01" /></label>
+          <label><span id="lblVas">Vas (L)</span><input id="tsVas" type="number" step="0.1" /></label>
+          <label><span id="lblSd">Sd (cm²)</span><input id="tsSd" type="number" step="0.5" /></label>
+          <label><span id="lblXmax">Xmax (mm)</span><input id="tsXmax" type="number" step="0.1" /></label>
+          <label>Pe (W RMS)<input id="tsPe" type="number" step="10" /></label>
+          <label>Re (Ω)<input id="tsRe" type="number" step="0.1" /></label>
+        </div>
+      </div>
+
+      <div class="card">
+        <h2>Enclosure &amp; Vent Tuning</h2>
+        <div class="chip-row" style="margin-bottom:10px;">
+          <button class="chip active" data-align="QB3">QB3 / B4</button>
+          <button class="chip" data-align="EBS">EBS</button>
+          <button class="chip" data-align="BOOM">SPL Punch</button>
+          <button class="chip" data-align="CUSTOM">Manual W×H×D</button>
+        </div>
+        <div class="grid2">
+          <label><span id="lblVb">Net Volume Vb (L)</span><input id="boxVb" type="number" step="0.5" /></label>
+          <label>Tuning Fb (Hz)<input id="boxFb" type="number" step="0.5" /></label>
+          <label><span id="lblPortD">Round Port Ø (mm)</span><input id="portDiam" type="number" step="1" /></label>
+          <label><span id="lblWall">Wall Thick (mm)</span><input id="wallThick" type="number" step="1" /></label>
+        </div>
+        <div class="grid3" style="margin-top:8px;">
+          <label><span id="lblW">Ext W (mm)</span><input id="extW" type="number" step="1" /></label>
+          <label><span id="lblH">Ext H (mm)</span><input id="extH" type="number" step="1" /></label>
+          <label><span id="lblD">Ext D (mm)</span><input id="extD" type="number" step="1" /></label>
+        </div>
+        <label style="margin-top:8px;">Drive Power (Watts)<input id="driveWatts" type="number" step="10" value="250" /></label>
+        <div id="portWarning" class="warn"></div>
+      </div>
+    </section>
+
+    <section>
+      <div class="metrics">
+        <div class="tile"><div class="k">F3 (-3 dB Cutoff)</div><div class="v" id="mF3">--</div><div class="s" id="mEbp">--</div></div>
+        <div class="tile"><div class="k">Net Volume (Vb)</div><div class="v" id="mVb">--</div><div class="s" id="mExt">--</div></div>
+        <div class="tile"><div class="k">Port Length</div><div class="v" id="mPortLen">--</div><div class="s" id="mPortVel">--</div></div>
+        <div class="tile"><div class="k">Peak Excursion</div><div class="v" id="mXmax">--</div><div class="s" id="mSens">--</div></div>
+      </div>
+
+      <div class="canvas-wrap">
+        <div class="viewport-bar">
+          <div class="chip-row">
+            <button id="modeXray" class="chip active">3D X-Ray</button>
+            <button id="modeSolid" class="chip">Solid</button>
+          </div>
+          <span style="font-size:0.75rem; color:var(--muted); background:rgba(11,15,20,0.8); padding:4px 8px; border-radius:6px;">Drag to orbit 3D cabinet</span>
+        </div>
+        <canvas id="cad3d" height="330"></canvas>
+      </div>
+
+      <div class="card">
+        <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:8px;">
+          <h2 style="margin:0;">Acoustic Response Curve (15 – 200 Hz)</h2>
+          <div class="chip-row">
+            <button class="chip active" data-chart="spl">SPL (dB)</button>
+            <button class="chip" data-chart="excursion">Excursion (mm)</button>
+            <button class="chip" data-chart="velocity">Port Air (m/s)</button>
+          </div>
+        </div>
+        <canvas id="chartCanvas" height="220"></canvas>
+      </div>
+
+      <div class="card">
+        <h2>CNC Cut Sheet (External Butt-Joint Panels)</h2>
+        <table>
+          <thead><tr><th>Panel</th><th>Qty</th><th>Width</th><th>Height</th><th>Thickness</th></tr></thead>
+          <tbody id="cutSheetBody"></tbody>
+        </table>
+      </div>
+    </section>
+  </main>
+
+  <script>
+    const PRESETS = [
+      { id: "dayton_rss265hf_4", name: "Dayton Audio RSS265HF-4 (10\" Sub)", fs: 25.6, qts: 0.45, qes: 0.53, qms: 3.06, vas: 54.0, sd: 356.3, xmax: 12.3, pe: 350, re: 3.5, cutout: 235, depth: 136.5, disp: 2.0 },
+      { id: "dayton_rss315hf_4", name: "Dayton Audio RSS315HF-4 (12\" Sub)", fs: 24.2, qts: 0.39, qes: 0.45, qms: 2.83, vas: 84.1, sd: 514.7, xmax: 14.3, pe: 400, re: 3.1, cutout: 282, depth: 146, disp: 3.1 },
+      { id: "dayton_dcs205_4", name: "Dayton Audio DCS205-4 (8\" Sub)", fs: 32.3, qts: 0.37, qes: 0.40, qms: 6.28, vas: 27.0, sd: 213.8, xmax: 8.8, pe: 150, re: 3.9, cutout: 180, depth: 107.5, disp: 1.2 },
+      { id: "tangband_w8_740p", name: "Tang Band W8-740P (8\" Sub)", fs: 29.0, qts: 0.29, qes: 0.31, qms: 3.69, vas: 20.0, sd: 220.0, xmax: 12.1, pe: 150, re: 3.2, cutout: 182, depth: 118, disp: 1.3 },
+      { id: "dayton_rss210hf_4", name: "Dayton Audio RSS210HF-4 (8\" Sub)", fs: 29.6, qts: 0.57, qes: 0.69, qms: 3.25, vas: 23.7, sd: 219.0, xmax: 9.0, pe: 280, re: 3.1, cutout: 185, depth: 124, disp: 1.3 },
+      { id: "dayton_dsa175_8", name: "Dayton Audio DSA175-8 (6.5\")", fs: 38.4, qts: 0.29, qes: 0.35, qms: 1.66, vas: 18.7, sd: 128.7, xmax: 5.3, pe: 70, re: 5.8, cutout: 144, depth: 80.6, disp: 0.6 },
+      { id: "dayton_rs180p_8", name: "Dayton Audio RS180P-8 (7\")", fs: 45.8, qts: 0.34, qes: 0.44, qms: 1.49, vas: 22.0, sd: 126.7, xmax: 6.0, pe: 60, re: 6.3, cutout: 146, depth: 81, disp: 0.7 },
+      { id: "sb_sb17nrxc35_8", name: "SB Acoustics SB17NRXC35-8 (6.5\")", fs: 32.0, qts: 0.34, qes: 0.36, qms: 5.0, vas: 44.5, sd: 118.0, xmax: 5.5, pe: 60, re: 5.7, cutout: 144.9, depth: 75, disp: 0.6 },
+      { id: "eminence_lab12", name: "Eminence Lab 12 (12\" Sub)", fs: 22.0, qts: 0.38, qes: 0.39, qms: 13.32, vas: 125.2, sd: 506.7, xmax: 13.0, pe: 400, re: 4.29, cutout: 280.4, depth: 163.6, disp: 3.4 },
+      { id: "dayton_rss390hf_4", name: "Dayton Audio RSS390HF-4 (15\" Sub)", fs: 19.5, qts: 0.43, qes: 0.50, qms: 3.02, vas: 212.0, sd: 829.6, xmax: 14.0, pe: 500, re: 3.0, cutout: 355.8, depth: 178, disp: 4.8 },
+      { id: "eminence_3015lf", name: "Eminence Kappalite 3015LF (15\" PA)", fs: 44.0, qts: 0.46, qes: 0.48, qms: 8.97, vas: 150.9, sd: 881.1, xmax: 9.6, pe: 450, re: 5.5, cutout: 356.4, depth: 184.2, disp: 4.2 },
+      { id: "bc_18tbx100", name: "B&C 18TBX100 (18\" PA)", fs: 34.0, qts: 0.35, qes: 0.37, qms: 7.2, vas: 212.0, sd: 1210.0, xmax: 9.0, pe: 1200, re: 5.1, cutout: 422, depth: 209, disp: 6.5 }
+    ];
+
+    const MM_PER_IN = 25.4, L_PER_FT3 = 28.3168466, CM2_PER_IN2 = 6.4516;
+    let imperial = false;
+    let align = "QB3";
+    let chartMode = "spl";
+    let xray = true;
+    let yaw = -0.58, pitch = 0.34;
+    let driver = { ...PRESETS[0] };
+    let box = { vb: 82, fb: 26, portDiam: 102, wall: 19, extW: 410, extH: 560, extD: 430, watts: 250 };
+
+    const $ = id => document.getElementById(id);
+
+    function solveAlignment(kind) {
+      if (kind === "CUSTOM") return;
+      const q = Math.min(0.85, Math.max(0.18, driver.qts));
+      const v = Math.max(1, driver.vas), f = Math.max(12, driver.fs);
+      if (kind === "QB3") {
+        box.vb = +(15 * Math.pow(q, 2.87) * v).toFixed(1);
+        box.fb = +(0.42 * Math.pow(q, -0.9) * f).toFixed(1);
+      } else if (kind === "EBS") {
+        box.vb = +(26 * Math.pow(q, 2.65) * v).toFixed(1);
+        box.fb = +(0.34 * Math.pow(q, -0.85) * f).toFixed(1);
+      } else {
+        box.vb = +(10.5 * Math.pow(q, 2.7) * v).toFixed(1);
+        box.fb = +(0.49 * Math.pow(q, -0.92) * f).toFixed(1);
+      }
+      box.vb = Math.max(8, Math.min(500, box.vb));
+      box.fb = Math.max(16, Math.min(90, box.fb));
+      syncDimsFromVolume();
+    }
+
+    function computePortLenMm(vbL, fbHz, dMm) {
+      const rCm = dMm / 20;
+      const areaCm2 = Math.PI * rCm * rCm;
+      const c = 34400;
+      const raw = (c * c * areaCm2) / (4 * Math.PI * Math.PI * fbHz * fbHz * vbL * 1000) - 1.46 * rCm;
+      return { lenMm: Math.max(30, raw * 10), areaCm2 };
+    }
+
+    function syncDimsFromVolume() {
+      const p = computePortLenMm(box.vb, box.fb, box.portDiam);
+      const portDispL = (p.areaCm2 * (p.lenMm / 10)) / 1000;
+      const grossL = box.vb * 1.04 + (driver.disp || 1.8) + portDispL;
+      const k = Math.cbrt((grossL * 1e6) / (1.0 * 1.45 * 1.1));
+      const iw = Math.max(driver.cutout + 40, k);
+      const ih = Math.max(driver.cutout + box.portDiam + 55, 1.45 * k);
+      const id = (grossL * 1e6) / (iw * ih);
+      box.extW = Math.round(iw + 2 * box.wall);
+      box.extH = Math.round(ih + 2 * box.wall);
+      box.extD = Math.round(id + 2 * box.wall);
+    }
+
+    function syncVolumeFromManualDims() {
+      const iw = Math.max(60, box.extW - 2 * box.wall);
+      const ih = Math.max(60, box.extH - 2 * box.wall);
+      const id = Math.max(60, box.extD - 2 * box.wall);
+      const grossL = (iw * ih * id) / 1e6;
+      const p = computePortLenMm(Math.max(5, grossL * 0.85), box.fb, box.portDiam);
+      const portDispL = (p.areaCm2 * (p.lenMm / 10)) / 1000;
+      box.vb = Math.max(2, +((grossL - (driver.disp || 1.8) - portDispL) / 1.04).toFixed(1));
+    }
+
+    function computeCurve() {
+      const alpha = driver.vas / box.vb;
+      const h = box.fb / driver.fs;
+      const ql = 7.0;
+      const qts = driver.qts;
+      const pts = [];
+      let passRef = 0;
+      const eff = 9.64e-10 * Math.pow(driver.fs, 3) * (driver.vas / 1000) / driver.qes;
+      const sens = 112.1 + 10 * Math.log10(Math.max(1e-5, eff));
+      for (let i = 0; i <= 80; i++) {
+        const f = 15 * Math.pow(200 / 15, i / 80);
+        const fn = f / driver.fs;
+        const fn2 = fn * fn, fn4 = fn2 * fn2;
+        const a = fn4;
+        const b = -(fn2 * (1 + alpha + h * h + h / (ql * qts)));
+        const c = h * h;
+        const real = a + b + c;
+        const imag = (fn * h / ql + fn * qts * (1 + alpha) - fn2 * fn / qts - fn2 * fn * h / ql);
+        const mag = fn4 / Math.hypot(real, imag);
+        const splDb = 20 * Math.log10(Math.max(1e-4, mag));
+        if (f > 140) passRef = Math.max(passRef, splDb);
+        const xScale = Math.sqrt((box.watts * driver.re) / Math.max(1, driver.pe));
+        const velMs = (box.watts / Math.max(10, driver.pe)) * 18 * Math.exp(-Math.pow((f - box.fb) / (box.fb * 0.25), 2)) * (102 / Math.max(30, box.portDiam));
+        const excMm = driver.xmax * xScale * (0.65 / Math.max(0.25, Math.hypot(fn2 - h * h, fn / qts) + 0.15)) * (f < box.fb ? 1.3 : 0.75);
+        pts.push({ f, splDb, excMm, velMs });
+      }
+      let f3 = 200;
+      for (const p of pts) { if (p.splDb >= -3.0) { f3 = p.f; break; } }
+      return { pts, f3, sens };
+    }
+
+    function fmtLen(mm) { return imperial ? (mm / MM_PER_IN).toFixed(2) + " in" : mm.toFixed(0) + " mm"; }
+    function fmtVol(l) { return imperial ? (l / L_PER_FT3).toFixed(2) + " ft³" : l.toFixed(1) + " L"; }
+
+    function populatePresets(filter = "") {
+      const sel = $("presetSelect");
+      const q = filter.trim().toLowerCase();
+      const filtered = PRESETS.filter(p => !q || p.name.toLowerCase().includes(q));
+      sel.innerHTML = "";
+      filtered.forEach(p => {
+        const opt = document.createElement("option");
+        opt.value = p.id; opt.textContent = p.name;
+        if (p.id === driver.id) opt.selected = true;
+        sel.appendChild(opt);
+      });
+    }
+
+    function writeInputs() {
+      $("lblVas").textContent = imperial ? "Vas (ft³)" : "Vas (L)";
+      $("lblSd").textContent = imperial ? "Sd (in²)" : "Sd (cm²)";
+      $("lblXmax").textContent = imperial ? "Xmax (in)" : "Xmax (mm)";
+      $("lblVb").textContent = imperial ? "Net Volume Vb (ft³)" : "Net Volume Vb (L)";
+      $("lblPortD").textContent = imperial ? "Round Port Ø (in)" : "Round Port Ø (mm)";
+      $("lblWall").textContent = imperial ? "Wall Thick (in)" : "Wall Thick (mm)";
+      $("lblW").textContent = imperial ? "Ext W (in)" : "Ext W (mm)";
+      $("lblH").textContent = imperial ? "Ext H (in)" : "Ext H (mm)";
+      $("lblD").textContent = imperial ? "Ext D (in)" : "Ext D (mm)";
+
+      $("tsFs").value = driver.fs;
+      $("tsQts").value = driver.qts;
+      $("tsQes").value = driver.qes;
+      $("tsVas").value = imperial ? (driver.vas / L_PER_FT3).toFixed(2) : driver.vas.toFixed(1);
+      $("tsSd").value = imperial ? (driver.sd / CM2_PER_IN2).toFixed(1) : driver.sd.toFixed(1);
+      $("tsXmax").value = imperial ? (driver.xmax / MM_PER_IN).toFixed(2) : driver.xmax.toFixed(1);
+      $("tsPe").value = driver.pe;
+      $("tsRe").value = driver.re;
+
+      $("boxVb").value = imperial ? (box.vb / L_PER_FT3).toFixed(2) : box.vb.toFixed(1);
+      $("boxFb").value = box.fb.toFixed(1);
+      $("portDiam").value = imperial ? (box.portDiam / MM_PER_IN).toFixed(2) : box.portDiam.toFixed(0);
+      $("wallThick").value = imperial ? (box.wall / MM_PER_IN).toFixed(2) : box.wall.toFixed(0);
+      $("extW").value = imperial ? (box.extW / MM_PER_IN).toFixed(2) : box.extW.toFixed(0);
+      $("extH").value = imperial ? (box.extH / MM_PER_IN).toFixed(2) : box.extH.toFixed(0);
+      $("extD").value = imperial ? (box.extD / MM_PER_IN).toFixed(2) : box.extD.toFixed(0);
+      $("driveWatts").value = box.watts;
+    }
+
+    function renderAll() {
+      const port = computePortLenMm(box.vb, box.fb, box.portDiam);
+      const { pts, f3, sens } = computeCurve();
+      const maxVel = Math.max(...pts.map(p => p.velMs));
+      const maxExc = Math.max(...pts.map(p => p.excMm));
+
+      $("mF3").textContent = f3.toFixed(1) + " Hz";
+      $("mEbp").textContent = "EBP " + Math.round(driver.fs / driver.qes) + " (Vented ideal)";
+      $("mVb").textContent = fmtVol(box.vb);
+      $("mExt").textContent = `${fmtLen(box.extW)} × ${fmtLen(box.extH)} × ${fmtLen(box.extD)}`;
+      $("mPortLen").textContent = fmtLen(port.lenMm);
+      $("mPortVel").textContent = `Peak air ${maxVel.toFixed(1)} m/s`;
+      $("mXmax").textContent = fmtLen(maxExc);
+      $("mSens").textContent = `1W/1m ${sens.toFixed(1)} dB`;
+
+      $("portWarning").textContent =
+        (port.lenMm > box.extD - box.wall * 2 - 20 ? "Note: Port exceeds straight depth (fold or widen enclosure). " : "") +
+        (maxVel > 22 ? "Port air velocity > 22 m/s (increase port diameter)." : "");
+
+      renderCutSheet();
+      draw3D(port.lenMm);
+      drawChart(pts);
+    }
+
+    function renderCutSheet() {
+      const iw = Math.max(40, box.extW - 2 * box.wall);
+      const id = Math.max(40, box.extD - 2 * box.wall);
+      const rows = [
+        ["Front & Rear Baffles", 2, box.extW, box.extH, box.wall],
+        ["Left & Right Sides", 2, id, box.extH, box.wall],
+        ["Top & Bottom Panels", 2, iw, id, box.wall]
+      ];
+      $("cutSheetBody").innerHTML = rows.map(r => `
+        <tr>
+          <td>${r[0]}</td><td class="mono">${r[1]}</td>
+          <td class="mono">${fmtLen(r[2])}</td><td class="mono">${fmtLen(r[3])}</td><td class="mono">${fmtLen(r[4])}</td>
+        </tr>`).join("");
+    }
+
+    function project(x, y, z, cx, cy, scale) {
+      const cyaw = Math.cos(yaw), syaw = Math.sin(yaw);
+      const cp = Math.cos(pitch), sp = Math.sin(pitch);
+      const x1 = x * cyaw - z * syaw;
+      const z1 = x * syaw + z * cyaw;
+      const y2 = y * cp - z1 * sp;
+      const z2 = y * sp + z1 * cp;
+      const persp = 900 / (900 + z2 * scale);
+      return [cx + x1 * scale * persp, cy - y2 * scale * persp, z2];
+    }
+
+    function draw3D(portLenMm) {
+      const canvas = $("cad3d");
+      const w = canvas.width = canvas.clientWidth;
+      const h = canvas.height = 330;
+      const ctx = canvas.getContext("2d");
+      ctx.clearRect(0, 0, w, h);
+
+      const maxDim = Math.max(box.extW, box.extH, box.extD, 200);
+      const scale = Math.min(w, h) * 0.52 / maxDim;
+      const cx = w / 2, cy = h / 2 + 10;
+      const hx = box.extW / 2, hy = box.extH / 2, hz = box.extD / 2;
+
+      const verts = [
+        [-hx,-hy,-hz],[hx,-hy,-hz],[hx,hy,-hz],[-hx,hy,-hz],
+        [-hx,-hy, hz],[hx,-hy, hz],[hx,hy, hz],[-hx,hy, hz]
+      ].map(v => project(v[0], v[1], v[2], cx, cy, scale));
+
+      const faces = [[0,1,2,3],[4,5,6,7],[0,1,5,4],[2,3,7,6],[0,3,7,4],[1,2,6,5]];
+      faces.forEach((f, idx) => {
+        ctx.beginPath();
+        f.forEach((vi, i) => i ? ctx.lineTo(verts[vi][0], verts[vi][1]) : ctx.moveTo(verts[vi][0], verts[vi][1]));
+        ctx.closePath();
+        ctx.fillStyle = xray ? "rgba(34,211,238,0.06)" : (idx === 1 ? "rgba(30,41,59,0.88)" : "rgba(17,24,39,0.78)");
+        ctx.fill();
+        ctx.strokeStyle = "#22d3ee";
+        ctx.lineWidth = 1.4;
+        ctx.stroke();
+      });
+
+      // Driver cutout ring on front (+hz)
+      ctx.beginPath();
+      const dr = driver.cutout / 2;
+      for (let i = 0; i <= 36; i++) {
+        const a = (i / 36) * Math.PI * 2;
+        const p = project(Math.cos(a) * dr, Math.sin(a) * dr + hy * 0.18, hz + 1, cx, cy, scale);
+        i ? ctx.lineTo(p[0], p[1]) : ctx.moveTo(p[0], p[1]);
+      }
+      ctx.strokeStyle = "#f59e0b";
+      ctx.lineWidth = 2;
+      ctx.stroke();
+
+      // Vent tube
+      const pr = box.portDiam / 2;
+      const pzBack = Math.max(-hz + 20, hz - Math.min(portLenMm, box.extD - 30));
+      [hz + 1, pzBack].forEach((zPos, idx) => {
+        ctx.beginPath();
+        for (let i = 0; i <= 28; i++) {
+          const a = (i / 28) * Math.PI * 2;
+          const p = project(Math.cos(a) * pr, Math.sin(a) * pr - hy * 0.55, zPos, cx, cy, scale);
+          i ? ctx.lineTo(p[0], p[1]) : ctx.moveTo(p[0], p[1]);
+        }
+        ctx.strokeStyle = idx ? "rgba(16,185,129,0.65)" : "#10b981";
+        ctx.lineWidth = 1.8;
+        ctx.stroke();
+      });
+    }
+
+    function drawChart(pts) {
+      const canvas = $("chartCanvas");
+      const w = canvas.width = canvas.clientWidth;
+      const h = canvas.height = 220;
+      const ctx = canvas.getContext("2d");
+      ctx.clearRect(0, 0, w, h);
+
+      const pad = { l: 46, r: 16, t: 14, b: 28 };
+      const cw = w - pad.l - pad.r, ch = h - pad.t - pad.b;
+
+      const vals = pts.map(p => chartMode === "spl" ? p.splDb : chartMode === "excursion" ? p.excMm : p.velMs);
+      const minY = chartMode === "spl" ? -24 : 0;
+      const maxY = chartMode === "spl" ? 6 : Math.max(20, Math.ceil(Math.max(...vals) * 1.15));
+
+      ctx.strokeStyle = "#1e293b";
+      ctx.fillStyle = "#94a3b8";
+      ctx.font = "11px monospace";
+      for (let i = 0; i <= 4; i++) {
+        const y = pad.t + (ch * i) / 4;
+        const val = maxY - ((maxY - minY) * i) / 4;
+        ctx.beginPath(); ctx.moveTo(pad.l, y); ctx.lineTo(w - pad.r, y); ctx.stroke();
+        ctx.fillText(val.toFixed(0), 6, y + 4);
+      }
+      [20, 30, 50, 80, 120, 200].forEach(f => {
+        const x = pad.l + cw * (Math.log(f / 15) / Math.log(200 / 15));
+        ctx.beginPath(); ctx.moveTo(x, pad.t); ctx.lineTo(x, h - pad.b); ctx.stroke();
+        ctx.fillText(f + "Hz", x - 12, h - 8);
+      });
+
+      ctx.beginPath();
+      pts.forEach((p, idx) => {
+        const x = pad.l + cw * (Math.log(p.f / 15) / Math.log(200 / 15));
+        const v = chartMode === "spl" ? p.splDb : chartMode === "excursion" ? p.excMm : p.velMs;
+        const clamped = Math.max(minY, Math.min(maxY, v));
+        const y = pad.t + ch * (1 - (clamped - minY) / (maxY - minY));
+        idx ? ctx.lineTo(x, y) : ctx.moveTo(x, y);
+      });
+      ctx.strokeStyle = chartMode === "spl" ? "#22d3ee" : chartMode === "excursion" ? "#f43f5e" : "#f59e0b";
+      ctx.lineWidth = 2.4;
+      ctx.stroke();
+    }
+
+    // Event wiring
+    $("unitToggle").onclick = () => {
+      imperial = !imperial;
+      $("unitToggle").textContent = imperial ? "Units: Imperial (in · ft³)" : "Units: Metric (mm · L)";
+      writeInputs(); renderAll();
+    };
+    $("presetSearch").oninput = e => populatePresets(e.target.value);
+    $("presetSelect").onchange = e => {
+      const found = PRESETS.find(p => p.id === e.target.value);
+      if (found) { driver = { ...found }; box.watts = Math.round(driver.pe * 0.75); solveAlignment(align === "CUSTOM" ? "QB3" : align); writeInputs(); renderAll(); }
+    };
+    document.querySelectorAll("[data-align]").forEach(btn => {
+      btn.onclick = () => {
+        document.querySelectorAll("[data-align]").forEach(b => b.classList.remove("active"));
+        btn.classList.add("active");
+        align = btn.dataset.align;
+        solveAlignment(align); writeInputs(); renderAll();
+      };
+    });
+    document.querySelectorAll("[data-chart]").forEach(btn => {
+      btn.onclick = () => {
+        document.querySelectorAll("[data-chart]").forEach(b => b.classList.remove("active"));
+        btn.classList.add("active");
+        chartMode = btn.dataset.chart; renderAll();
+      };
+    });
+    $("modeXray").onclick = () => { xray = true; $("modeXray").classList.add("active"); $("modeSolid").classList.remove("active"); renderAll(); };
+    $("modeSolid").onclick = () => { xray = false; $("modeSolid").classList.add("active"); $("modeXray").classList.remove("active"); renderAll(); };
+
+    const readNum = (id, mul = 1) => { const v = parseFloat($(id).value); return isFinite(v) ? v * mul : null; };
+    ["tsFs","tsQts","tsQes","tsVas","tsSd","tsXmax","tsPe","tsRe"].forEach(id => {
+      $(id).oninput = () => {
+        driver.fs = readNum("tsFs") ?? driver.fs;
+        driver.qts = readNum("tsQts") ?? driver.qts;
+        driver.qes = readNum("tsQes") ?? driver.qes;
+        driver.vas = readNum("tsVas", imperial ? L_PER_FT3 : 1) ?? driver.vas;
+        driver.sd = readNum("tsSd", imperial ? CM2_PER_IN2 : 1) ?? driver.sd;
+        driver.xmax = readNum("tsXmax", imperial ? MM_PER_IN : 1) ?? driver.xmax;
+        driver.pe = readNum("tsPe") ?? driver.pe;
+        driver.re = readNum("tsRe") ?? driver.re;
+        solveAlignment(align); renderAll();
+      };
+    });
+    ["boxVb","boxFb","portDiam","wallThick","driveWatts"].forEach(id => {
+      $(id).oninput = () => {
+        box.vb = readNum("boxVb", imperial ? L_PER_FT3 : 1) ?? box.vb;
+        box.fb = readNum("boxFb") ?? box.fb;
+        box.portDiam = readNum("portDiam", imperial ? MM_PER_IN : 1) ?? box.portDiam;
+        box.wall = readNum("wallThick", imperial ? MM_PER_IN : 1) ?? box.wall;
+        box.watts = readNum("driveWatts") ?? box.watts;
+        syncDimsFromVolume();
+        $("extW").value = imperial ? (box.extW / MM_PER_IN).toFixed(2) : box.extW.toFixed(0);
+        $("extH").value = imperial ? (box.extH / MM_PER_IN).toFixed(2) : box.extH.toFixed(0);
+        $("extD").value = imperial ? (box.extD / MM_PER_IN).toFixed(2) : box.extD.toFixed(0);
+        renderAll();
+      };
+    });
+    ["extW","extH","extD"].forEach(id => {
+      $(id).oninput = () => {
+        align = "CUSTOM";
+        document.querySelectorAll("[data-align]").forEach(b => b.classList.toggle("active", b.dataset.align === "CUSTOM"));
+        box.extW = readNum("extW", imperial ? MM_PER_IN : 1) ?? box.extW;
+        box.extH = readNum("extH", imperial ? MM_PER_IN : 1) ?? box.extH;
+        box.extD = readNum("extD", imperial ? MM_PER_IN : 1) ?? box.extD;
+        syncVolumeFromManualDims();
+        $("boxVb").value = imperial ? (box.vb / L_PER_FT3).toFixed(2) : box.vb.toFixed(1);
+        renderAll();
+      };
+    });
+
+    let dragging = false, lx = 0, ly = 0;
+    $("cad3d").onmousedown = e => { dragging = true; lx = e.clientX; ly = e.clientY; };
+    window.onmouseup = () => { dragging = false; };
+    window.onmousemove = e => {
+      if (!dragging) return;
+      yaw += (e.clientX - lx) * 0.01;
+      pitch = Math.max(-1.4, Math.min(1.4, pitch + (e.clientY - ly) * 0.01));
+      lx = e.clientX; ly = e.clientY;
+      renderAll();
+    };
+    window.onresize = () => renderAll();
+
+    populatePresets();
+    solveAlignment("QB3");
+    writeInputs();
+    renderAll();
+  </script>
+</body>
+</html>

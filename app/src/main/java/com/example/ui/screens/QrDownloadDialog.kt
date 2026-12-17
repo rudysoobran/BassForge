@@ -68,6 +68,7 @@ import com.google.zxing.qrcode.decoder.ErrorCorrectionLevel
 const val GITHUB_RELEASES_URL = "https://github.com/rudysoobran/BassForge/releases/latest"
 const val GITHUB_DIRECT_APK_URL =
   "https://github.com/rudysoobran/BassForge/releases/latest/download/BassForge.apk"
+const val PC_WEB_APP_URL = "https://rudysoobran.github.io/BassForge/"
 const val DEFAULT_APP_SHARE_URL =
   "https://ais-pre-u37bgd5rcuwqci4wl4ezpf-610505957912.us-east1.run.app"
 
@@ -80,7 +81,7 @@ fun QrDownloadDialog(
   val clipboard = LocalClipboardManager.current
 
   var urlText by remember { mutableStateOf(GITHUB_RELEASES_URL) }
-  var selectedMode by remember { mutableStateOf(0) } // 0 = Releases, 1 = Direct APK, 2 = App Link
+  var selectedMode by remember { mutableStateOf(0) } // 0 = Releases, 1 = Direct APK, 2 = PC Web, 3 = Run on PC (AI Studio)
 
   val qrMatrix: BitMatrix? =
     remember(urlText) {
@@ -183,9 +184,23 @@ fun QrDownloadDialog(
             selected = selectedMode == 2,
             onClick = {
               selectedMode = 2
+              urlText = PC_WEB_APP_URL
+            },
+            label = { Text("PC Web Page") },
+            colors =
+              FilterChipDefaults.filterChipColors(
+                selectedContainerColor = CadCyanContainer,
+                selectedLabelColor = CadCyan,
+              ),
+            modifier = Modifier.testTag("qr_mode_pc_web"),
+          )
+          FilterChip(
+            selected = selectedMode == 3,
+            onClick = {
+              selectedMode = 3
               urlText = DEFAULT_APP_SHARE_URL
             },
-            label = { Text("App Link") },
+            label = { Text("Run on PC (Live)") },
             colors =
               FilterChipDefaults.filterChipColors(
                 selectedContainerColor = CadCyanContainer,
@@ -237,10 +252,10 @@ fun QrDownloadDialog(
         OutlinedTextField(
           value = urlText,
           onValueChange = { urlText = it },
-          label = { Text("APK / Release URL") },
+          label = { Text("APK / PC Web URL") },
           supportingText = {
             Text(
-              text = "Match exact uploaded filename if using Direct .apk",
+              text = "Use PC Web Page (GitHub Pages) or Run on PC (Live) in any desktop browser",
               style = MaterialTheme.typography.labelSmall,
               color = CadTextMuted,
             )
