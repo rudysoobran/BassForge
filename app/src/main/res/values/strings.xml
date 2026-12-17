@@ -1,0 +1,10 @@
+<resources>
+    <string name="app_name">BassForge</string>
+    <string name="nav_model">3D Model</string>
+    <string name="nav_driver">Driver T/S</string>
+    <string name="nav_acoustics">Acoustics</string>
+    <string name="nav_cutsheet">Cut Sheet</string>
+    <string name="action_reset_view">Reset 3D View</string>
+    <string name="action_share_spec">Share Spec</string>
+    <string name="action_copy_spec">Copy Spec</string>
+</resources>

@@ -1,0 +1,6 @@
+{
+  "name": "BassForge",
+  "description": "Vented speaker cabinet 3D CAD and Thiele-Small acoustic design tool",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
