@@ -4,6 +4,7 @@ import android.content.Intent
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -14,6 +15,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Close
@@ -55,6 +57,7 @@ import com.example.ui.theme.CadCyanContainer
 import com.example.ui.theme.CadObsidian
 import com.example.ui.theme.CadOutline
 import com.example.ui.theme.CadPanel
+import com.example.ui.theme.CadTextMuted
 import com.example.ui.theme.CadTextSecondary
 import com.google.zxing.BarcodeFormat
 import com.google.zxing.EncodeHintType
@@ -62,6 +65,9 @@ import com.google.zxing.common.BitMatrix
 import com.google.zxing.qrcode.QRCodeWriter
 import com.google.zxing.qrcode.decoder.ErrorCorrectionLevel
 
+const val GITHUB_RELEASES_URL = "https://github.com/rudysoobran/BassForge/releases/latest"
+const val GITHUB_DIRECT_APK_URL =
+  "https://github.com/rudysoobran/BassForge/releases/latest/download/BassForge.apk"
 const val DEFAULT_APP_SHARE_URL =
   "https://ais-pre-u37bgd5rcuwqci4wl4ezpf-610505957912.us-east1.run.app"
 
@@ -73,8 +79,8 @@ fun QrDownloadDialog(
   val context = LocalContext.current
   val clipboard = LocalClipboardManager.current
 
-  var urlText by remember { mutableStateOf(DEFAULT_APP_SHARE_URL) }
-  var selectedMode by remember { mutableStateOf(0) } // 0 = Shared App Link, 1 = Custom APK URL
+  var urlText by remember { mutableStateOf(GITHUB_RELEASES_URL) }
+  var selectedMode by remember { mutableStateOf(0) } // 0 = Releases, 1 = Direct APK, 2 = App Link
 
   val qrMatrix: BitMatrix? =
     remember(urlText) {
@@ -117,7 +123,7 @@ fun QrDownloadDialog(
               modifier = Modifier.size(22.dp),
             )
             Spacer(modifier = Modifier.width(8.dp))
-            Text("APK / App QR Code", style = MaterialTheme.typography.titleLarge)
+            Text("APK Download QR", style = MaterialTheme.typography.titleLarge)
           }
           IconButton(
             onClick = onDismiss,
@@ -135,20 +141,48 @@ fun QrDownloadDialog(
         Spacer(modifier = Modifier.height(6.dp))
         Text(
           text =
-            "Scan to open the app link, or paste your hosted .apk download URL (e.g. from AI Studio Settings → Generate APK or GitHub Releases).",
+            "Defaults to your BassForge GitHub Releases page. Ensure the repository is public and an .apk asset is attached to a published release.",
           style = MaterialTheme.typography.bodySmall,
           color = CadTextSecondary,
         )
 
         Spacer(modifier = Modifier.height(10.dp))
         Row(
-          modifier = Modifier.fillMaxWidth(),
+          modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
           horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
           FilterChip(
             selected = selectedMode == 0,
             onClick = {
               selectedMode = 0
+              urlText = GITHUB_RELEASES_URL
+            },
+            label = { Text("GitHub Releases") },
+            colors =
+              FilterChipDefaults.filterChipColors(
+                selectedContainerColor = CadCyanContainer,
+                selectedLabelColor = CadCyan,
+              ),
+            modifier = Modifier.testTag("qr_mode_github_releases"),
+          )
+          FilterChip(
+            selected = selectedMode == 1,
+            onClick = {
+              selectedMode = 1
+              urlText = GITHUB_DIRECT_APK_URL
+            },
+            label = { Text("Direct .apk") },
+            colors =
+              FilterChipDefaults.filterChipColors(
+                selectedContainerColor = CadCyanContainer,
+                selectedLabelColor = CadCyan,
+              ),
+            modifier = Modifier.testTag("qr_mode_direct_apk"),
+          )
+          FilterChip(
+            selected = selectedMode == 2,
+            onClick = {
+              selectedMode = 2
               urlText = DEFAULT_APP_SHARE_URL
             },
             label = { Text("App Link") },
@@ -158,22 +192,6 @@ fun QrDownloadDialog(
                 selectedLabelColor = CadCyan,
               ),
             modifier = Modifier.testTag("qr_mode_app_link"),
-          )
-          FilterChip(
-            selected = selectedMode == 1,
-            onClick = {
-              selectedMode = 1
-              if (urlText == DEFAULT_APP_SHARE_URL) {
-                urlText = "https://github.com/user/bassforge/releases/latest/download/bassforge.apk"
-              }
-            },
-            label = { Text("Custom APK URL") },
-            colors =
-              FilterChipDefaults.filterChipColors(
-                selectedContainerColor = CadCyanContainer,
-                selectedLabelColor = CadCyan,
-              ),
-            modifier = Modifier.testTag("qr_mode_custom_apk"),
           )
         }
 
@@ -218,11 +236,15 @@ fun QrDownloadDialog(
         Spacer(modifier = Modifier.height(12.dp))
         OutlinedTextField(
           value = urlText,
-          onValueChange = {
-            urlText = it
-            if (it != DEFAULT_APP_SHARE_URL) selectedMode = 1
+          onValueChange = { urlText = it },
+          label = { Text("APK / Release URL") },
+          supportingText = {
+            Text(
+              text = "Match exact uploaded filename if using Direct .apk",
+              style = MaterialTheme.typography.labelSmall,
+              color = CadTextMuted,
+            )
           },
-          label = { Text("Download / Share URL") },
           singleLine = true,
           modifier = Modifier.fillMaxWidth().testTag("qr_url_input"),
         )
@@ -256,10 +278,10 @@ fun QrDownloadDialog(
               val intent =
                 Intent(Intent.ACTION_SEND).apply {
                   type = "text/plain"
-                  putExtra(Intent.EXTRA_SUBJECT, "BassForge Android App")
+                  putExtra(Intent.EXTRA_SUBJECT, "BassForge Android APK")
                   putExtra(Intent.EXTRA_TEXT, urlText.trim())
                 }
-              context.startActivity(Intent.createChooser(intent, "Share BassForge Link"))
+              context.startActivity(Intent.createChooser(intent, "Share BassForge APK Link"))
             },
             enabled = urlText.isNotBlank(),
             colors =
