@@ -71,8 +71,6 @@ const val GITHUB_RELEASES_URL = "https://github.com/rudysoobran/BassForge/releas
 const val GITHUB_DIRECT_APK_URL =
   "https://github.com/rudysoobran/BassForge/releases/latest/download/BassForge.apk"
 const val PC_WEB_APP_URL = "https://rudysoobran.github.io/BassForge/"
-const val DEFAULT_APP_SHARE_URL =
-  "https://ais-pre-u37bgd5rcuwqci4wl4ezpf-610505957912.us-east1.run.app"
 
 @Composable
 fun QrDownloadDialog(
@@ -83,7 +81,7 @@ fun QrDownloadDialog(
   val clipboard = LocalClipboardManager.current
 
   var urlText by remember { mutableStateOf(GITHUB_RELEASES_URL) }
-  var selectedMode by remember { mutableStateOf(0) } // 0 = Releases, 1 = Direct APK, 2 = PC Web, 3 = Run on PC (AI Studio)
+  var selectedMode by remember { mutableStateOf(0) } // 0 = Releases, 1 = Direct APK, 2 = Run on PC (GitHub Pages)
 
   val qrMatrix: BitMatrix? =
     remember(urlText) {
@@ -188,27 +186,13 @@ fun QrDownloadDialog(
               selectedMode = 2
               urlText = PC_WEB_APP_URL
             },
-            label = { Text("PC Web Page") },
-            colors =
-              FilterChipDefaults.filterChipColors(
-                selectedContainerColor = CadCyanContainer,
-                selectedLabelColor = CadCyan,
-              ),
-            modifier = Modifier.testTag("qr_mode_pc_web"),
-          )
-          FilterChip(
-            selected = selectedMode == 3,
-            onClick = {
-              selectedMode = 3
-              urlText = DEFAULT_APP_SHARE_URL
-            },
             label = { Text("Run on PC") },
             colors =
               FilterChipDefaults.filterChipColors(
                 selectedContainerColor = CadCyanContainer,
                 selectedLabelColor = CadCyan,
               ),
-            modifier = Modifier.testTag("qr_mode_app_link"),
+            modifier = Modifier.testTag("qr_mode_pc_web"),
           )
         }
 
@@ -257,7 +241,7 @@ fun QrDownloadDialog(
           label = { Text("APK / PC Web URL") },
           supportingText = {
             Text(
-              text = "Use PC Web Page (GitHub Pages) or Run on PC (Live) in any desktop browser",
+              text = "Run on PC requires pushing docs/index.html to GitHub Pages",
               style = MaterialTheme.typography.labelSmall,
               color = CadTextMuted,
             )
