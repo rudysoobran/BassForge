@@ -1,6 +1,7 @@
 package com.example.ui.screens
 
 import android.content.Intent
+import android.net.Uri
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -20,6 +21,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.ContentCopy
+import androidx.compose.material.icons.rounded.OpenInNew
 import androidx.compose.material.icons.rounded.QrCode2
 import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material3.Button
@@ -200,7 +202,7 @@ fun QrDownloadDialog(
               selectedMode = 3
               urlText = DEFAULT_APP_SHARE_URL
             },
-            label = { Text("Run on PC (Live)") },
+            label = { Text("Run on PC") },
             colors =
               FilterChipDefaults.filterChipColors(
                 selectedContainerColor = CadCyanContainer,
@@ -271,6 +273,29 @@ fun QrDownloadDialog(
         ) {
           OutlinedButton(
             onClick = {
+              val raw = urlText.trim()
+              if (raw.isNotEmpty()) {
+                runCatching {
+                  context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(raw)))
+                }
+              }
+            },
+            enabled = urlText.isNotBlank(),
+            border = BorderStroke(1.dp, CadOutline),
+            modifier = Modifier.weight(1f).testTag("qr_open_url"),
+          ) {
+            Icon(
+              Icons.Rounded.OpenInNew,
+              contentDescription = null,
+              tint = CadTextSecondary,
+              modifier = Modifier.size(16.dp),
+            )
+            Spacer(modifier = Modifier.width(4.dp))
+            Text("Open", color = CadTextSecondary, maxLines = 1)
+          }
+
+          OutlinedButton(
+            onClick = {
               clipboard.setText(AnnotatedString(urlText.trim()))
               onCopied("URL copied to clipboard")
             },
@@ -284,8 +309,8 @@ fun QrDownloadDialog(
               tint = CadCyan,
               modifier = Modifier.size(16.dp),
             )
-            Spacer(modifier = Modifier.width(6.dp))
-            Text("Copy URL", color = CadCyan)
+            Spacer(modifier = Modifier.width(4.dp))
+            Text("Copy", color = CadCyan, maxLines = 1)
           }
 
           Button(
@@ -293,10 +318,12 @@ fun QrDownloadDialog(
               val intent =
                 Intent(Intent.ACTION_SEND).apply {
                   type = "text/plain"
-                  putExtra(Intent.EXTRA_SUBJECT, "BassForge Android APK")
+                  putExtra(Intent.EXTRA_SUBJECT, "BassForge — Run on PC / Android")
                   putExtra(Intent.EXTRA_TEXT, urlText.trim())
                 }
-              context.startActivity(Intent.createChooser(intent, "Share BassForge APK Link"))
+              runCatching {
+                context.startActivity(Intent.createChooser(intent, "Share BassForge Link"))
+              }
             },
             enabled = urlText.isNotBlank(),
             colors =
@@ -304,8 +331,8 @@ fun QrDownloadDialog(
             modifier = Modifier.weight(1f).testTag("qr_share_url"),
           ) {
             Icon(Icons.Rounded.Share, contentDescription = null, modifier = Modifier.size(16.dp))
-            Spacer(modifier = Modifier.width(6.dp))
-            Text("Share")
+            Spacer(modifier = Modifier.width(4.dp))
+            Text("Share", maxLines = 1)
           }
         }
       }
