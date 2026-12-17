@@ -9,16 +9,22 @@ import com.example.model.BoxDamping
 import com.example.model.CameraPreset
 import com.example.model.ChartMetric
 import com.example.model.ComputedEnclosure
+import com.example.model.DimensionMode
 import com.example.model.DriverPreset
 import com.example.model.EnclosureDesignParams
 import com.example.model.PortType
+import com.example.model.SavedCabinetDesign
 import com.example.model.ThieleSmallParams
 import com.example.model.UnitSystem
 import com.example.model.ViewMode3D
+import com.example.storage.DesignFileStore
+import java.io.File
+import java.util.UUID
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
+import kotlin.math.round
 
 enum class AppTab(val label: String) {
   MODEL_3D("3D Model"),
@@ -39,6 +45,8 @@ data class CadUiState(
       DriverPresets.all.first().params,
       initialDesignFor(DriverPresets.all.first().params),
     ),
+  val savedDesigns: List<SavedCabinetDesign> = emptyList(),
+  val storageFileName: String = DesignFileStore.FILE_NAME,
   val viewMode3D: ViewMode3D = ViewMode3D.XRAY,
   val showDimensions3D: Boolean = true,
   val isAcousticPulseActive: Boolean = true,
@@ -51,14 +59,22 @@ data class CadUiState(
   companion object {
     private fun initialDesignFor(driver: ThieleSmallParams): EnclosureDesignParams {
       val (vb, fb) = ThieleSmallEngine.solveAlignment(driver, AlignmentType.QB3_B4)
-      return EnclosureDesignParams(
-        alignment = AlignmentType.QB3_B4,
-        netVolumeLiters = vb,
-        tuningFreqHz = fb,
-        portType = PortType.SLOT,
-        slotPortHeightMm = 38.0,
-        roundPortDiameterMm = 102.0,
-        inputPowerWatts = driver.peWatts * 0.7,
+      val base =
+        EnclosureDesignParams(
+          alignment = AlignmentType.QB3_B4,
+          dimensionMode = DimensionMode.BY_VOLUME,
+          netVolumeLiters = vb,
+          tuningFreqHz = fb,
+          portType = PortType.SLOT,
+          slotPortHeightMm = 38.0,
+          roundPortDiameterMm = 102.0,
+          inputPowerWatts = driver.peWatts * 0.7,
+        )
+      val initialComputed = ThieleSmallEngine.compute(driver, base)
+      return base.copy(
+        manualWidthMm = round(initialComputed.dimensions.externalWidthMm),
+        manualHeightMm = round(initialComputed.dimensions.externalHeightMm),
+        manualDepthMm = round(initialComputed.dimensions.externalDepthMm),
       )
     }
   }
@@ -68,6 +84,16 @@ class CadViewModel : ViewModel() {
 
   private val _uiState = MutableStateFlow(CadUiState())
   val uiState: StateFlow<CadUiState> = _uiState.asStateFlow()
+
+  private var fileStore: DesignFileStore? = null
+
+  fun initStorage(filesDir: File) {
+    if (fileStore != null) return
+    val store = DesignFileStore(filesDir)
+    fileStore = store
+    val loaded = store.loadAll()
+    _uiState.update { it.copy(savedDesigns = loaded, storageFileName = store.storageFile.name) }
+  }
 
   fun selectTab(tab: AppTab) {
     _uiState.update { it.copy(selectedTab = tab) }
@@ -97,17 +123,25 @@ class CadViewModel : ViewModel() {
       val newDesign =
         state.design.copy(
           alignment = alignment,
+          dimensionMode = DimensionMode.BY_VOLUME,
           netVolumeLiters = vb,
           tuningFreqHz = fb,
           slotPortHeightMm = recommendedSlotH,
           roundPortDiameterMm = recommendedRoundD,
           inputPowerWatts = (driver.peWatts * 0.75).coerceAtLeast(50.0),
         )
+      val computed = ThieleSmallEngine.compute(driver, newDesign)
+      val syncedDesign =
+        newDesign.copy(
+          manualWidthMm = round(computed.dimensions.externalWidthMm),
+          manualHeightMm = round(computed.dimensions.externalHeightMm),
+          manualDepthMm = round(computed.dimensions.externalDepthMm),
+        )
       state.copy(
         selectedPresetId = preset.id,
         driver = driver,
-        design = newDesign,
-        computed = ThieleSmallEngine.compute(driver, newDesign),
+        design = syncedDesign,
+        computed = computed,
         inspectedFreqHz = fb,
       )
     }
@@ -117,19 +151,37 @@ class CadViewModel : ViewModel() {
     _uiState.update { state ->
       val updatedDriver = transform(state.driver)
       val updatedDesign =
-        if (state.design.alignment != AlignmentType.CUSTOM) {
+        if (
+          state.design.alignment != AlignmentType.CUSTOM &&
+            state.design.dimensionMode == DimensionMode.BY_VOLUME
+        ) {
           val (vb, fb) = ThieleSmallEngine.solveAlignment(updatedDriver, state.design.alignment)
           state.design.copy(netVolumeLiters = vb, tuningFreqHz = fb)
         } else {
           state.design
         }
+      val computed = ThieleSmallEngine.compute(updatedDriver, updatedDesign)
+      val syncedDesign =
+        if (updatedDesign.dimensionMode == DimensionMode.BY_VOLUME) {
+          updatedDesign.copy(
+            manualWidthMm = round(computed.dimensions.externalWidthMm),
+            manualHeightMm = round(computed.dimensions.externalHeightMm),
+            manualDepthMm = round(computed.dimensions.externalDepthMm),
+          )
+        } else {
+          updatedDesign.copy(netVolumeLiters = computed.dimensions.netVolumeLiters)
+        }
       state.copy(
         selectedPresetId = "custom",
         driver = updatedDriver,
-        design = updatedDesign,
-        computed = ThieleSmallEngine.compute(updatedDriver, updatedDesign),
+        design = syncedDesign,
+        computed = computed,
       )
     }
+  }
+
+  fun importParsedDriver(params: ThieleSmallParams) {
+    updateDriver { params }
   }
 
   fun applyAlignment(alignment: AlignmentType) {
@@ -139,13 +191,74 @@ class CadViewModel : ViewModel() {
           state.design.copy(alignment = AlignmentType.CUSTOM)
         } else {
           val (vb, fb) = ThieleSmallEngine.solveAlignment(state.driver, alignment)
-          state.design.copy(alignment = alignment, netVolumeLiters = vb, tuningFreqHz = fb)
+          state.design.copy(
+            alignment = alignment,
+            dimensionMode = DimensionMode.BY_VOLUME,
+            netVolumeLiters = vb,
+            tuningFreqHz = fb,
+          )
+        }
+      val computed = ThieleSmallEngine.compute(state.driver, newDesign)
+      val syncedDesign =
+        if (newDesign.dimensionMode == DimensionMode.BY_VOLUME) {
+          newDesign.copy(
+            manualWidthMm = round(computed.dimensions.externalWidthMm),
+            manualHeightMm = round(computed.dimensions.externalHeightMm),
+            manualDepthMm = round(computed.dimensions.externalDepthMm),
+          )
+        } else {
+          newDesign
         }
       state.copy(
-        design = newDesign,
-        computed = ThieleSmallEngine.compute(state.driver, newDesign),
-        inspectedFreqHz = newDesign.tuningFreqHz,
+        design = syncedDesign,
+        computed = computed,
+        inspectedFreqHz = syncedDesign.tuningFreqHz,
       )
+    }
+  }
+
+  fun setDimensionMode(mode: DimensionMode) {
+    _uiState.update { state ->
+      val dim = state.computed.dimensions
+      val updated =
+        if (mode == DimensionMode.MANUAL_DIMENSIONS) {
+          state.design.copy(
+            dimensionMode = mode,
+            alignment = AlignmentType.CUSTOM,
+            manualWidthMm = round(dim.externalWidthMm),
+            manualHeightMm = round(dim.externalHeightMm),
+            manualDepthMm = round(dim.externalDepthMm),
+          )
+        } else {
+          state.design.copy(
+            dimensionMode = mode,
+            netVolumeLiters = round(dim.netVolumeLiters * 10.0) / 10.0,
+          )
+        }
+      state.copy(
+        design = updated,
+        computed = ThieleSmallEngine.compute(state.driver, updated),
+      )
+    }
+  }
+
+  fun updateManualDimensions(
+    widthMm: Double = _uiState.value.design.manualWidthMm,
+    heightMm: Double = _uiState.value.design.manualHeightMm,
+    depthMm: Double = _uiState.value.design.manualDepthMm,
+  ) {
+    _uiState.update { state ->
+      val raw =
+        state.design.copy(
+          dimensionMode = DimensionMode.MANUAL_DIMENSIONS,
+          alignment = AlignmentType.CUSTOM,
+          manualWidthMm = widthMm,
+          manualHeightMm = heightMm,
+          manualDepthMm = depthMm,
+        )
+      val computed = ThieleSmallEngine.compute(state.driver, raw)
+      val synced = raw.copy(netVolumeLiters = computed.dimensions.netVolumeLiters)
+      state.copy(design = synced, computed = computed)
     }
   }
 
@@ -165,9 +278,20 @@ class CadViewModel : ViewModel() {
         } else {
           raw
         }
+      val computed = ThieleSmallEngine.compute(state.driver, finalDesign)
+      val syncedDesign =
+        if (finalDesign.dimensionMode == DimensionMode.BY_VOLUME) {
+          finalDesign.copy(
+            manualWidthMm = round(computed.dimensions.externalWidthMm),
+            manualHeightMm = round(computed.dimensions.externalHeightMm),
+            manualDepthMm = round(computed.dimensions.externalDepthMm),
+          )
+        } else {
+          finalDesign.copy(netVolumeLiters = computed.dimensions.netVolumeLiters)
+        }
       state.copy(
-        design = finalDesign,
-        computed = ThieleSmallEngine.compute(state.driver, finalDesign),
+        design = syncedDesign,
+        computed = computed,
       )
     }
   }
@@ -177,6 +301,68 @@ class CadViewModel : ViewModel() {
   fun setAspectPreset(preset: AspectPreset) = updateDesign(false) { it.copy(aspectPreset = preset) }
 
   fun setDamping(damping: BoxDamping) = updateDesign(false) { it.copy(damping = damping) }
+
+  fun saveCurrentDesign(name: String): SavedCabinetDesign {
+    val state = _uiState.value
+    val cleanName = name.trim().ifEmpty { "${state.driver.name} (${state.computed.dimensions.netVolumeLiters.toInt()}L)" }
+    val entry =
+      SavedCabinetDesign(
+        id = UUID.randomUUID().toString(),
+        name = cleanName,
+        savedAtEpochMs = System.currentTimeMillis(),
+        driver = state.driver,
+        design = state.design,
+      )
+    val updatedList = fileStore?.saveDesign(entry) ?: (listOf(entry) + state.savedDesigns)
+    _uiState.update { it.copy(savedDesigns = updatedList) }
+    return entry
+  }
+
+  fun loadSavedDesign(entry: SavedCabinetDesign) {
+    val computed = ThieleSmallEngine.compute(entry.driver, entry.design)
+    _uiState.update { state ->
+      state.copy(
+        selectedPresetId = "custom",
+        driver = entry.driver,
+        design = entry.design,
+        computed = computed,
+        inspectedFreqHz = entry.design.tuningFreqHz,
+      )
+    }
+  }
+
+  fun deleteSavedDesign(id: String) {
+    val updatedList =
+      fileStore?.deleteDesign(id) ?: _uiState.value.savedDesigns.filterNot { it.id == id }
+    _uiState.update { it.copy(savedDesigns = updatedList) }
+  }
+
+  fun serializeCurrentDesignForExport(name: String): String {
+    val state = _uiState.value
+    val entry =
+      SavedCabinetDesign(
+        id = UUID.randomUUID().toString(),
+        name = name.trim().ifEmpty { state.driver.name },
+        savedAtEpochMs = System.currentTimeMillis(),
+        driver = state.driver,
+        design = state.design,
+      )
+    return fileStore?.serializeSingleDesign(entry) ?: ""
+  }
+
+  fun serializeSavedDesignForExport(entry: SavedCabinetDesign): String {
+    return fileStore?.serializeSingleDesign(entry) ?: ""
+  }
+
+  fun importDesignJson(rawJson: String): Int {
+    val store = fileStore ?: return 0
+    val imported = store.parseDesignsJson(rawJson)
+    if (imported.isEmpty()) return 0
+    val updated = store.importFromJson(rawJson)
+    _uiState.update { it.copy(savedDesigns = updated) }
+    loadSavedDesign(imported.first())
+    return imported.size
+  }
 
   fun setViewMode3D(mode: ViewMode3D) {
     _uiState.update { it.copy(viewMode3D = mode) }

@@ -26,6 +26,7 @@ import androidx.compose.material.icons.outlined.Speaker
 import androidx.compose.material.icons.outlined.ViewInAr
 import androidx.compose.material.icons.rounded.Analytics
 import androidx.compose.material.icons.rounded.ContentCut
+import androidx.compose.material.icons.rounded.FolderOpen
 import androidx.compose.material.icons.rounded.QrCode2
 import androidx.compose.material.icons.rounded.Speaker
 import androidx.compose.material.icons.rounded.ViewInAr
@@ -47,6 +48,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -56,6 +58,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -68,6 +71,7 @@ import com.example.ui.screens.CutSheetScreen
 import com.example.ui.screens.DriverScreen
 import com.example.ui.screens.ModelScreen
 import com.example.ui.screens.QrDownloadDialog
+import com.example.ui.screens.SavedDesignsDialog
 import kotlinx.coroutines.launch
 import com.example.ui.theme.BassForgeTheme
 import com.example.ui.theme.CadCyan
@@ -112,10 +116,14 @@ private val destinations =
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun BassForgeApp(viewModel: CadViewModel = viewModel()) {
+  val context = LocalContext.current
+  LaunchedEffect(Unit) { viewModel.initStorage(context.filesDir) }
+
   val state by viewModel.uiState.collectAsStateWithLifecycle()
   val snackbarHostState = remember { SnackbarHostState() }
   val scope = rememberCoroutineScope()
   var showQrDialog by remember { mutableStateOf(false) }
+  var showSavedDialog by remember { mutableStateOf(false) }
 
   // Return to 3D Model tab on system back when viewing secondary tabs
   BackHandler(enabled = state.selectedTab != AppTab.MODEL_3D) {
@@ -126,6 +134,15 @@ fun BassForgeApp(viewModel: CadViewModel = viewModel()) {
     QrDownloadDialog(
       onDismiss = { showQrDialog = false },
       onCopied = { msg -> scope.launch { snackbarHostState.showSnackbar(msg) } },
+    )
+  }
+
+  if (showSavedDialog) {
+    SavedDesignsDialog(
+      state = state,
+      viewModel = viewModel,
+      onDismiss = { showSavedDialog = false },
+      onFeedback = { msg -> scope.launch { snackbarHostState.showSnackbar(msg) } },
     )
   }
 
@@ -159,6 +176,17 @@ fun BassForgeApp(viewModel: CadViewModel = viewModel()) {
             }
           },
           actions = {
+            IconButton(
+              onClick = { showSavedDialog = true },
+              modifier = Modifier.testTag("open_saved_designs_dialog"),
+            ) {
+              Icon(
+                imageVector = Icons.Rounded.FolderOpen,
+                contentDescription = "Saved Designs File",
+                tint = CadCyan,
+                modifier = Modifier.size(22.dp),
+              )
+            }
             IconButton(
               onClick = { showQrDialog = true },
               modifier = Modifier.testTag("open_qr_dialog"),

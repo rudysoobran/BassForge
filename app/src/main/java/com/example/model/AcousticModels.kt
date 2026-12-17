@@ -90,9 +90,18 @@ data class DriverPreset(
   val params: ThieleSmallParams,
 )
 
+enum class DimensionMode(val label: String) {
+  BY_VOLUME("Target Volume"),
+  MANUAL_DIMENSIONS("Manual W×H×D"),
+}
+
 data class EnclosureDesignParams(
   val alignment: AlignmentType = AlignmentType.QB3_B4,
+  val dimensionMode: DimensionMode = DimensionMode.BY_VOLUME,
   val netVolumeLiters: Double = 48.0,
+  val manualWidthMm: Double = 360.0,
+  val manualHeightMm: Double = 510.0,
+  val manualDepthMm: Double = 395.0,
   val tuningFreqHz: Double = 33.0,
   val portType: PortType = PortType.SLOT,
   val roundPortDiameterMm: Double = 102.0,
@@ -104,6 +113,14 @@ data class EnclosureDesignParams(
   val damping: BoxDamping = BoxDamping.STANDARD,
   val bracingPercent: Double = 4.0,
   val inputPowerWatts: Double = 250.0,
+)
+
+data class SavedCabinetDesign(
+  val id: String,
+  val name: String,
+  val savedAtEpochMs: Long,
+  val driver: ThieleSmallParams,
+  val design: EnclosureDesignParams,
 )
 
 data class PortGeometry(

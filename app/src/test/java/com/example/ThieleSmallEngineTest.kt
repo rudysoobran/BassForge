@@ -106,4 +106,43 @@ class ThieleSmallEngineTest {
     val xmaxIn = com.example.engine.Formatters.mmToDisplay(xmaxMm, com.example.model.UnitSystem.IMPERIAL)
     assertEquals(xmaxMm, com.example.engine.Formatters.displayToMm(xmaxIn, com.example.model.UnitSystem.IMPERIAL), 0.001)
   }
+
+  @Test
+  fun manualDimensionsModelNetVolumeAndAcousticResponse() {
+    val driver = DriverPresets.all.first().params
+    val smallBox =
+      EnclosureDesignParams(
+        alignment = AlignmentType.CUSTOM,
+        dimensionMode = com.example.model.DimensionMode.MANUAL_DIMENSIONS,
+        manualWidthMm = 320.0,
+        manualHeightMm = 420.0,
+        manualDepthMm = 340.0,
+        tuningFreqHz = 36.0,
+        wallThicknessMm = 19.0,
+      )
+    val largeBox =
+      smallBox.copy(
+        manualWidthMm = 420.0,
+        manualHeightMm = 580.0,
+        manualDepthMm = 460.0,
+      )
+    val smallRes = ThieleSmallEngine.compute(driver, smallBox)
+    val largeRes = ThieleSmallEngine.compute(driver, largeBox)
+
+    assertEquals(320.0, smallRes.dimensions.externalWidthMm, 0.01)
+    assertEquals(420.0, smallRes.dimensions.externalHeightMm, 0.01)
+    assertEquals(340.0, smallRes.dimensions.externalDepthMm, 0.01)
+    assertTrue(
+      "Larger enclosure dimensions must yield larger net volume",
+      largeRes.dimensions.netVolumeLiters > smallRes.dimensions.netVolumeLiters,
+    )
+    assertTrue(
+      "Larger box at same Fb needs shorter port",
+      largeRes.port.physicalLengthMm < smallRes.port.physicalLengthMm,
+    )
+    assertTrue(
+      "Changing dimensions updates acoustic F3 response",
+      largeRes.metrics.f3Hz != smallRes.metrics.f3Hz,
+    )
+  }
 }

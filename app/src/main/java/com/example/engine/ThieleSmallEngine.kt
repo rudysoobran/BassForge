@@ -5,6 +5,7 @@ import com.example.model.AlignmentType
 import com.example.model.CabinetDimensions
 import com.example.model.ComputedEnclosure
 import com.example.model.CutSheetPanel
+import com.example.model.DimensionMode
 import com.example.model.EnclosureDesignParams
 import com.example.model.FrequencyPoint
 import com.example.model.PortGeometry
@@ -69,65 +70,39 @@ object ThieleSmallEngine {
     driver: ThieleSmallParams,
     design: EnclosureDesignParams,
   ): ComputedEnclosure {
-    val netVbLiters = design.netVolumeLiters.coerceIn(2.0, 1200.0)
     val fbHz = design.tuningFreqHz.coerceIn(14.0, 150.0)
     val wallMm = design.wallThicknessMm.coerceIn(9.0, 40.0)
     val powerW = design.inputPowerWatts.coerceIn(1.0, 5000.0)
+    val bracingFrac = design.bracingPercent.coerceIn(0.0, 18.0) / 100.0
 
     val driverDispL = driver.driverDisplacementL.coerceAtLeast(0.0)
-    val bracingDispL = netVbLiters * (design.bracingPercent.coerceIn(0.0, 18.0) / 100.0)
 
     // Minimum recommended port diameter (cm) based on Vd & Fb to limit air velocity
-    // Classic Small/Dickason rule: D_min(cm) = 100 * sqrt(Fb * Vd_m3) * 0.85 -> simplified practical formula
     val vdLiters = driver.vdCm3 / 1000.0
     val minRecAreaCm2 = (0.85 * fbHz * vdLiters * 1000.0 / 1700.0) * 10.0 // targeting ~17 m/s
     val minRecDiamMm = (sqrt((4.0 * max(12.0, minRecAreaCm2)) / PI) * 10.0).coerceAtLeast(35.0)
 
-    // Iteratively solve gross dimensions & port displacement so net internal volume stays exact
-    var grossVbLiters = netVbLiters + driverDispL + bracingDispL + 2.0
-    var internalW = 300.0
-    var internalH = 400.0
-    var internalD = 300.0
-    var portGeo = computePortGeometry(
-      design = design,
-      netVbLiters = netVbLiters,
-      fbHz = fbHz,
-      internalWidthMm = internalW,
-      internalHeightMm = internalH,
-      internalDepthMm = internalD,
-      wallThicknessMm = wallMm,
-      minRecDiamMm = minRecDiamMm,
-    )
+    var netVbLiters: Double
+    var bracingDispL: Double
+    var grossVbLiters: Double
+    var internalW: Double
+    var internalH: Double
+    var internalD: Double
+    var extW: Double
+    var extH: Double
+    var extD: Double
+    var portGeo: PortGeometry
 
-    repeat(5) {
-      grossVbLiters = netVbLiters + driverDispL + bracingDispL + portGeo.portDisplacementLiters
-      val grossMm3 = grossVbLiters * 1_000_000.0
-      val rw = design.aspectPreset.widthRatio.toDouble()
-      val rh = design.aspectPreset.heightRatio.toDouble()
-      val rd = design.aspectPreset.depthRatio.toDouble()
-      val k = cbrt(grossMm3 / (rw * rh * rd))
-      internalW = rw * k
-      internalH = rh * k
-      internalD = rd * k
+    if (design.dimensionMode == DimensionMode.MANUAL_DIMENSIONS) {
+      extW = design.manualWidthMm.coerceIn(100.0, 2000.0)
+      extH = design.manualHeightMm.coerceIn(100.0, 2000.0)
+      extD = design.manualDepthMm.coerceIn(100.0, 2000.0)
+      internalW = (extW - 2.0 * wallMm).coerceAtLeast(50.0)
+      internalH = (extH - 2.0 * wallMm).coerceAtLeast(50.0)
+      internalD = (extD - 2.0 * wallMm).coerceAtLeast(50.0)
+      grossVbLiters = (internalW * internalH * internalD) / 1_000_000.0
 
-      // Ensure front baffle can physically fit driver + port cleanly
-      val minBaffleW = driver.outerDiameterMm + 28.0
-      if (internalW < minBaffleW) {
-        val scaleW = minBaffleW / internalW
-        internalW = minBaffleW
-        internalD /= sqrt(scaleW)
-        internalH /= sqrt(scaleW)
-      }
-      val minBaffleH =
-        driver.outerDiameterMm +
-          (if (design.portType == PortType.SLOT) design.slotPortHeightMm else design.roundPortDiameterMm) +
-          42.0
-      if (internalH < minBaffleH) {
-        val scaleH = minBaffleH / internalH
-        internalH = minBaffleH
-        internalD /= scaleH
-      }
-
+      netVbLiters = (grossVbLiters - driverDispL - 2.0).coerceAtLeast(2.0)
       portGeo =
         computePortGeometry(
           design = design,
@@ -139,11 +114,88 @@ object ThieleSmallEngine {
           wallThicknessMm = wallMm,
           minRecDiamMm = minRecDiamMm,
         )
-    }
+      repeat(6) {
+        netVbLiters =
+          ((grossVbLiters - driverDispL - portGeo.portDisplacementLiters) / (1.0 + bracingFrac))
+            .coerceIn(2.0, 1500.0)
+        portGeo =
+          computePortGeometry(
+            design = design,
+            netVbLiters = netVbLiters,
+            fbHz = fbHz,
+            internalWidthMm = internalW,
+            internalHeightMm = internalH,
+            internalDepthMm = internalD,
+            wallThicknessMm = wallMm,
+            minRecDiamMm = minRecDiamMm,
+          )
+      }
+      bracingDispL = netVbLiters * bracingFrac
+    } else {
+      netVbLiters = design.netVolumeLiters.coerceIn(2.0, 1200.0)
+      bracingDispL = netVbLiters * bracingFrac
+      grossVbLiters = netVbLiters + driverDispL + bracingDispL + 2.0
+      internalW = 300.0
+      internalH = 400.0
+      internalD = 300.0
+      portGeo =
+        computePortGeometry(
+          design = design,
+          netVbLiters = netVbLiters,
+          fbHz = fbHz,
+          internalWidthMm = internalW,
+          internalHeightMm = internalH,
+          internalDepthMm = internalD,
+          wallThicknessMm = wallMm,
+          minRecDiamMm = minRecDiamMm,
+        )
 
-    val extW = internalW + 2.0 * wallMm
-    val extH = internalH + 2.0 * wallMm
-    val extD = internalD + 2.0 * wallMm
+      repeat(5) {
+        grossVbLiters = netVbLiters + driverDispL + bracingDispL + portGeo.portDisplacementLiters
+        val grossMm3 = grossVbLiters * 1_000_000.0
+        val rw = design.aspectPreset.widthRatio.toDouble()
+        val rh = design.aspectPreset.heightRatio.toDouble()
+        val rd = design.aspectPreset.depthRatio.toDouble()
+        val k = cbrt(grossMm3 / (rw * rh * rd))
+        internalW = rw * k
+        internalH = rh * k
+        internalD = rd * k
+
+        // Ensure front baffle can physically fit driver + port cleanly
+        val minBaffleW = driver.outerDiameterMm + 28.0
+        if (internalW < minBaffleW) {
+          val scaleW = minBaffleW / internalW
+          internalW = minBaffleW
+          internalD /= sqrt(scaleW)
+          internalH /= sqrt(scaleW)
+        }
+        val minBaffleH =
+          driver.outerDiameterMm +
+            (if (design.portType == PortType.SLOT) design.slotPortHeightMm else design.roundPortDiameterMm) +
+            42.0
+        if (internalH < minBaffleH) {
+          val scaleH = minBaffleH / internalH
+          internalH = minBaffleH
+          internalD /= scaleH
+        }
+
+        portGeo =
+          computePortGeometry(
+            design = design,
+            netVbLiters = netVbLiters,
+            fbHz = fbHz,
+            internalWidthMm = internalW,
+            internalHeightMm = internalH,
+            internalDepthMm = internalD,
+            wallThicknessMm = wallMm,
+            minRecDiamMm = minRecDiamMm,
+          )
+      }
+
+      extW = internalW + 2.0 * wallMm
+      extH = internalH + 2.0 * wallMm
+      extD = internalD + 2.0 * wallMm
+    }
 
     val surfaceAreaM2 = 2.0 * (extW * extH + extW * extD + extH * extD) / 1_000_000.0
     val woodVolumeM3 =
@@ -625,6 +677,14 @@ object ThieleSmallEngine {
     fbHz: Double,
   ): List<String> {
     val warnings = mutableListOf<String>()
+    val minBaffleW = driver.outerDiameterMm + 12.0
+    val portH = if (port.type == PortType.SLOT) port.slotHeightMm else port.roundDiameterMm
+    val minBaffleH = driver.outerDiameterMm + portH + 16.0
+    if (dim.internalWidthMm < minBaffleW || dim.internalHeightMm < minBaffleH) {
+      warnings.add(
+        "Front baffle (${dim.internalWidthMm.toInt()}×${dim.internalHeightMm.toInt()} mm internal) is tight for driver Ø${driver.outerDiameterMm.toInt()} mm + port."
+      )
+    }
     if (!port.fitsInsideBox) {
       warnings.add(
         "Port length (${port.physicalLengthMm.toInt()} mm) exceeds available internal depth/height. Reduce port area or raise tuning."

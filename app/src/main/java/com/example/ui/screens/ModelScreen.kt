@@ -48,6 +48,7 @@ import com.example.model.AlignmentType
 import com.example.model.AspectPreset
 import com.example.model.BoxDamping
 import com.example.model.CameraPreset
+import com.example.model.DimensionMode
 import com.example.model.PortType
 import com.example.model.ViewMode3D
 import com.example.ui.cad3d.Cabinet3DViewport
@@ -326,25 +327,130 @@ private fun ControlsList(
       }
     }
 
-    // 4. Net Box Volume & Tuning Frequency Sliders
+    // 4. Dimension Mode (Target Volume vs Editable W x H x D)
     item {
-      val isImp = state.unitSystem == com.example.model.UnitSystem.IMPERIAL
-      ParameterSliderCard(
-        label = "Net Internal Volume (Vb)",
-        value = Formatters.litersToDisplay(state.design.netVolumeLiters, state.unitSystem),
-        formattedValue = Formatters.volume(state.design.netVolumeLiters, state.unitSystem),
-        minValue = if (isImp) 0.18 else 5.0,
-        maxValue = if (isImp) 12.36 else 350.0,
-        step = if (isImp) 0.05 else 0.5,
-        unitSuffix = if (isImp) "ft³" else "L",
-        testTagPrefix = "vb",
-        accentColor = CadCyan,
-        description = "Acoustic air volume excluding driver, port & brace",
-        onValueChange = { disp ->
-          val liters = Formatters.displayToLiters(disp, state.unitSystem)
-          viewModel.updateDesign { it.copy(netVolumeLiters = liters) }
-        },
-      )
+      Surface(
+        shape = MaterialTheme.shapes.medium,
+        color = CadPanel,
+        border = BorderStroke(1.dp, CadOutline),
+      ) {
+        Column(modifier = Modifier.padding(12.dp)) {
+          Row(verticalAlignment = Alignment.CenterVertically) {
+            Icon(
+              imageVector = Icons.Rounded.Straighten,
+              contentDescription = null,
+              tint = CadCyan,
+              modifier = Modifier.size(18.dp),
+            )
+            Spacer(modifier = Modifier.width(6.dp))
+            Text("Enclosure Sizing Mode", style = MaterialTheme.typography.titleSmall)
+          }
+          Spacer(modifier = Modifier.height(8.dp))
+          SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
+            DimensionMode.entries.forEachIndexed { idx, mode ->
+              SegmentedButton(
+                selected = state.design.dimensionMode == mode,
+                onClick = { viewModel.setDimensionMode(mode) },
+                shape = SegmentedButtonDefaults.itemShape(idx, DimensionMode.entries.size),
+                modifier = Modifier.testTag("dim_mode_${mode.name.lowercase()}"),
+              ) {
+                Text(mode.label)
+              }
+            }
+          }
+          Spacer(modifier = Modifier.height(6.dp))
+          Text(
+            text =
+              if (state.design.dimensionMode == DimensionMode.MANUAL_DIMENSIONS) {
+                "Calculated Net Vb: ${Formatters.volume(dim.netVolumeLiters, state.unitSystem)} (Gross ${Formatters.volume(dim.grossVolumeLiters, state.unitSystem)}) • F3 ${Formatters.fmt(metrics.f3Hz, 1)} Hz"
+              } else {
+                "External W×H×D: ${Formatters.lengthShort(dim.externalWidthMm, state.unitSystem)} × ${Formatters.lengthShort(dim.externalHeightMm, state.unitSystem)} × ${Formatters.lengthShort(dim.externalDepthMm, state.unitSystem)}"
+              },
+            style = MaterialTheme.typography.labelSmall,
+            color = CadCyan,
+          )
+        }
+      }
+    }
+
+    if (state.design.dimensionMode == DimensionMode.BY_VOLUME) {
+      item {
+        val isImp = state.unitSystem == com.example.model.UnitSystem.IMPERIAL
+        ParameterSliderCard(
+          label = "Net Internal Volume (Vb)",
+          value = Formatters.litersToDisplay(state.design.netVolumeLiters, state.unitSystem),
+          formattedValue = Formatters.volume(state.design.netVolumeLiters, state.unitSystem),
+          minValue = if (isImp) 0.18 else 5.0,
+          maxValue = if (isImp) 12.36 else 350.0,
+          step = if (isImp) 0.05 else 0.5,
+          unitSuffix = if (isImp) "ft³" else "L",
+          testTagPrefix = "vb",
+          accentColor = CadCyan,
+          description = "Acoustic air volume excluding driver, port & brace",
+          onValueChange = { disp ->
+            val liters = Formatters.displayToLiters(disp, state.unitSystem)
+            viewModel.updateDesign { it.copy(netVolumeLiters = liters) }
+          },
+        )
+      }
+    } else {
+      item {
+        val isImp = state.unitSystem == com.example.model.UnitSystem.IMPERIAL
+        ParameterSliderCard(
+          label = "External Width (W)",
+          value = Formatters.mmToDisplay(state.design.manualWidthMm, state.unitSystem),
+          formattedValue = Formatters.length(state.design.manualWidthMm, state.unitSystem),
+          minValue = if (isImp) 6.0 else 150.0,
+          maxValue = if (isImp) 48.0 else 1200.0,
+          step = if (isImp) 0.25 else 5.0,
+          unitSuffix = if (isImp) "in" else "mm",
+          testTagPrefix = "box_width",
+          accentColor = CadCyan,
+          description = "Internal width: ${Formatters.length(dim.internalWidthMm, state.unitSystem)}",
+          onValueChange = { disp ->
+            val mm = Formatters.displayToMm(disp, state.unitSystem)
+            viewModel.updateManualDimensions(widthMm = mm)
+          },
+        )
+      }
+      item {
+        val isImp = state.unitSystem == com.example.model.UnitSystem.IMPERIAL
+        ParameterSliderCard(
+          label = "External Height (H)",
+          value = Formatters.mmToDisplay(state.design.manualHeightMm, state.unitSystem),
+          formattedValue = Formatters.length(state.design.manualHeightMm, state.unitSystem),
+          minValue = if (isImp) 6.0 else 150.0,
+          maxValue = if (isImp) 60.0 else 1500.0,
+          step = if (isImp) 0.25 else 5.0,
+          unitSuffix = if (isImp) "in" else "mm",
+          testTagPrefix = "box_height",
+          accentColor = CadCyan,
+          description = "Internal height: ${Formatters.length(dim.internalHeightMm, state.unitSystem)}",
+          onValueChange = { disp ->
+            val mm = Formatters.displayToMm(disp, state.unitSystem)
+            viewModel.updateManualDimensions(heightMm = mm)
+          },
+        )
+      }
+      item {
+        val isImp = state.unitSystem == com.example.model.UnitSystem.IMPERIAL
+        ParameterSliderCard(
+          label = "External Depth (D)",
+          value = Formatters.mmToDisplay(state.design.manualDepthMm, state.unitSystem),
+          formattedValue = Formatters.length(state.design.manualDepthMm, state.unitSystem),
+          minValue = if (isImp) 6.0 else 150.0,
+          maxValue = if (isImp) 48.0 else 1200.0,
+          step = if (isImp) 0.25 else 5.0,
+          unitSuffix = if (isImp) "in" else "mm",
+          testTagPrefix = "box_depth",
+          accentColor = CadAmber,
+          description = "Internal depth: ${Formatters.length(dim.internalDepthMm, state.unitSystem)}",
+          onValueChange = { disp ->
+            val mm = Formatters.displayToMm(disp, state.unitSystem)
+            viewModel.updateManualDimensions(depthMm = mm)
+          },
+        )
+      }
     }
 
     item {
@@ -489,7 +595,7 @@ private fun ControlsList(
       }
     }
 
-    // 6. Proportions, Wall Thickness & Damping
+    // 6. Proportions (in Target Volume mode) & Damping
     item {
       Surface(
         shape = MaterialTheme.shapes.medium,
@@ -497,22 +603,24 @@ private fun ControlsList(
         border = BorderStroke(1.dp, CadOutline),
       ) {
         Column(modifier = Modifier.padding(12.dp)) {
-          Text("Cabinet Proportions (W : H : D)", style = MaterialTheme.typography.titleSmall)
-          Spacer(modifier = Modifier.height(6.dp))
-          FlowRow(
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalArrangement = Arrangement.spacedBy(4.dp),
-          ) {
-            AspectPreset.entries.forEach { preset ->
-              FilterChip(
-                selected = state.design.aspectPreset == preset,
-                onClick = { viewModel.setAspectPreset(preset) },
-                label = { Text(preset.label, style = MaterialTheme.typography.labelSmall) },
-                modifier = Modifier.testTag("aspect_${preset.name.lowercase()}"),
-              )
+          if (state.design.dimensionMode == DimensionMode.BY_VOLUME) {
+            Text("Cabinet Proportions (W : H : D)", style = MaterialTheme.typography.titleSmall)
+            Spacer(modifier = Modifier.height(6.dp))
+            FlowRow(
+              horizontalArrangement = Arrangement.spacedBy(8.dp),
+              verticalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+              AspectPreset.entries.forEach { preset ->
+                FilterChip(
+                  selected = state.design.aspectPreset == preset,
+                  onClick = { viewModel.setAspectPreset(preset) },
+                  label = { Text(preset.label, style = MaterialTheme.typography.labelSmall) },
+                  modifier = Modifier.testTag("aspect_${preset.name.lowercase()}"),
+                )
+              }
             }
+            Spacer(modifier = Modifier.height(8.dp))
           }
-          Spacer(modifier = Modifier.height(8.dp))
           Text("Internal Acoustic Damping", style = MaterialTheme.typography.titleSmall)
           Spacer(modifier = Modifier.height(6.dp))
           FlowRow(
